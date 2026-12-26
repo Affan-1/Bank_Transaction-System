@@ -17,6 +17,32 @@ async function createTransaction(req, res) {
     });
   }
 
+  // Fix 3a: amount must be a real positive number (no negative, zero, NaN or text)
+  const numericAmount = Number(amount);
+
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return res.status(400).json({
+      message: "Amount must be a number greater than 0",
+    });
+  }
+
+  // Invalid ObjectIds would otherwise crash findOne with a CastError (500)
+  if (
+    !mongoose.isValidObjectId(fromAccount) ||
+    !mongoose.isValidObjectId(toAccount)
+  ) {
+    return res.status(400).json({
+      message: "Imvalid fromAccount and toAccount",
+    });
+  }
+
+  // Fix 3b: cannot send money to the same account
+  if (String(fromAccount) === String(toAccount)) {
+    return res.status(400).json({
+      message: "fromAccount and toAccount cannot be the same",
+    });
+  }
+
   const fromUserAccount = await accountModel.findOne({
     _id: fromAccount,
   });
@@ -28,6 +54,13 @@ async function createTransaction(req, res) {
   if (!fromUserAccount || !toUserAccount) {
     return res.status(400).json({
       message: "Imvalid fromAccount and toAccount",
+    });
+  }
+
+  // Fix 2 (security): the sender account must belong to the logged-in user
+  if (!fromUserAccount.user.equals(req.user._id)) {
+    return res.status(403).json({
+      message: "Forbidden access, fromAccount does not belong to you",
     });
   }
 
@@ -86,70 +119,102 @@ async function createTransaction(req, res) {
 
   const balance = await fromUserAccount.getBalance();
 
-  if (balance < amount) {
+  if (balance < numericAmount) {
     return res.status(400).json({
-      message: `Insufficient Balance. Current Balance is ${balance}. Requested amount is ${amount}`,
+      message: `Insufficient Balance. Current Balance is ${balance}. Requested amount is ${numericAmount}`,
     });
   }
 
   /**
-   * - Create Transaction (Pending)
+   * - Create Transaction (Pending), debit and credit in ONE database transaction
    */
 
+  // Fix 1: documents are passed as ARRAYS when options like { session } are used,
+  // and everything is wrapped in try / catch / finally so a failure rolls back cleanly.
   const session = await mongoose.startSession();
-  session.startTransaction();
+  let transaction;
 
-  const transaction = await transactionModel.create(
-    {
-      fromAccount,
-      toAccount,
-      amount,
-      idempotencyKey,
-      status: "PENDING",
-    },
-    { session },
-  );
+  try {
+    session.startTransaction();
 
-  const debitLedgerEntry = await ledgerModel.create(
-    {
-      account: fromAccount,
-      amount: amount,
-      transaction: transaction._id,
-      type: "DEBIT",
-    },
-    { session },
-  );
+    [transaction] = await transactionModel.create(
+      [
+        {
+          fromAccount,
+          toAccount,
+          amount: numericAmount,
+          idempotencyKey,
+          status: "PENDING",
+        },
+      ],
+      { session },
+    );
 
-await(()=>{
-  return new Promise((resolve)=>setTimeout(resolve, 1000))
-})()  
+    await ledgerModel.create(
+      [
+        {
+          account: fromAccount,
+          amount: numericAmount,
+          transaction: transaction._id,
+          type: "DEBIT",
+        },
+      ],
+      { session },
+    );
 
-  const creditLedgerEntry = await ledgerModel.create(
-    {
-      account: toAccount,
-      amount: amount,
-      transaction: transaction._id,
-      type: "CREDIT",
-    },
-    { session },
-  );
+    // (To test the PENDING state, you may temporarily add a delay here:
+    //  await new Promise((resolve) => setTimeout(resolve, 1000));
+    //  Remove it before production.)
 
-  transaction.status = "COMPLETED";
-  await transaction.save({ session });
+    await ledgerModel.create(
+      [
+        {
+          account: toAccount,
+          amount: numericAmount,
+          transaction: transaction._id,
+          type: "CREDIT",
+        },
+      ],
+      { session },
+    );
 
-  await session.commitTransaction();
-  session.endSession();
+    transaction.status = "COMPLETED";
+    await transaction.save({ session });
+
+    await session.commitTransaction();
+  } catch (err) {
+    await session.abortTransaction();
+    console.log("Transaction error:", err.message);
+
+    // Two identical requests arrived at the same moment (unique idempotencyKey)
+    if (err.code === 11000) {
+      return res.status(409).json({
+        message: "Duplicate idempotency key, please retry",
+      });
+    }
+
+    return res.status(500).json({
+      message: "Transaction failed, please try again",
+    });
+  } finally {
+    session.endSession();
+  }
 
   /**
-   * - Send Email Notification
+   * - Send Email Notification (never fail a completed transaction because of email)
    */
 
-  await emailService.sendTransactionEmail(
-    req.user.email,
-    req.user.name,
-    amount,
-    toAccount,
-  );
+  try {
+    // Fix 4: the user field is "username", not "name"
+    await emailService.sendTransactionEmail(
+      req.user.email,
+      req.user.username,
+      numericAmount,
+      toAccount,
+    );
+  } catch (err) {
+    console.log("Email error:", err.message);
+  }
 
   return res.status(200).json({
     message: "Transaction Completed Successfuly",
@@ -183,6 +248,12 @@ async function createInitialFundsTransaction(req, res) {
   if (!fromUserAccount) {
     return res.status(400).json({
       message: "System user account not found",
+    });
+  }
+
+  if (fromUserAccount._id.equals(toUserAccount._id)) {
+    return res.status(400).json({
+      message: "fromAccount and toAccount cannot be the same",
     });
   }
 
