@@ -1,7 +1,7 @@
 const userModel = require("../models/user.model");
 const jwt = require("jsonwebtoken");
 const emailService = require("../services/email.service");
-const tokenBlackListModel = require('../models/blackList.model')
+const tokenBlackListModel = require("../models/blackList.model");
 
 /**
  * userRegisterController
@@ -113,18 +113,45 @@ async function userLogoutController(req, res) {
       message: "User Logged out Successfuly",
     });
   }
-  res.cookie("token", "")
+  res.cookie("token", "");
 
   await tokenBlackListModel.create({
-    token: token
-  })
+    token: token,
+  });
 
   res.status(200).json({
-    message: "User Logged our successfuly"
-  })
+    message: "User Logged our successfuly",
+  });
+}
+
+async function getMeController(req, res) {
+  if (!req.user) {
+    return res
+      .status(401)
+      .json({ message: "Unauthorized access, user not found" });
+  }
+
+  // systemUser is select:false in the schema, so it must be asked for explicitly
+  const user = await userModel.findById(req.user._id).select("+systemUser");
+
+  if (!user) {
+    return res
+      .status(401)
+      .json({ message: "Unauthorized access, user not found" });
+  }
+
+  return res.status(200).json({
+    user: {
+      _id: user._id,
+      username: user.username,
+      email: user.email,
+      isSystemUser: Boolean(user.systemUser),
+    },
+  });
 }
 module.exports = {
   userRegisterController,
   userLoginController,
   userLogoutController,
+  getMeController,
 };

@@ -319,4 +319,81 @@ async function createInitialFundsTransaction(req, res) {
   }
 }
 
-module.exports = { createTransaction, createInitialFundsTransaction };
+async function getTransactionHistory(req, res) {
+  const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 50);
+  const { accountId, status } = req.query;
+
+  const validStatuses = ["PENDING", "COMPLETED", "FAILED", "REVERSED"];
+
+  if (status && !validStatuses.includes(status)) {
+    return res.status(400).json({
+      message: "Status can be either PENDING, COMPLETED, FAILED or REVERSED",
+    });
+  }
+
+  const userAccounts = await accountModel
+    .find({ user: req.user._id })
+    .select("_id");
+  const userAccountIds = userAccounts.map((acc) => String(acc._id));
+
+  if (userAccountIds.length === 0) {
+    return res
+      .status(200)
+      .json({ transactions: [], page, limit, totalPages: 0, total: 0 });
+  }
+
+  let accountFilterIds = userAccountIds;
+
+  if (accountId) {
+    if (!userAccountIds.includes(String(accountId))) {
+      return res.status(403).json({
+        message: "Forbidden access, account does not belong to you",
+      });
+    }
+    accountFilterIds = [String(accountId)];
+  }
+
+  const query = {
+    $or: [
+      { fromAccount: { $in: accountFilterIds } },
+      { toAccount: { $in: accountFilterIds } },
+    ],
+  };
+
+  if (status) {
+    query.status = status;
+  }
+
+  const [total, rows] = await Promise.all([
+    transactionModel.countDocuments(query),
+    transactionModel
+      .find(query)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .select("fromAccount toAccount amount status idempotencyKey createdAt")
+      .lean(),
+  ]);
+
+  const transactions = rows.map((tx) => {
+    const fromIsMine = accountFilterIds.includes(String(tx.fromAccount));
+    const toIsMine = accountFilterIds.includes(String(tx.toAccount));
+    const direction = toIsMine && !fromIsMine ? "CREDIT" : "DEBIT";
+    return { ...tx, direction };
+  });
+
+  return res.status(200).json({
+    transactions,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+    total,
+  });
+}
+
+module.exports = {
+  createTransaction,
+  createInitialFundsTransaction,
+  getTransactionHistory,
+};

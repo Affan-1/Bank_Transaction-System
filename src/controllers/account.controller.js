@@ -1,4 +1,5 @@
 const accountModel = require("../models/account.model");
+const mongoose = require("mongoose");
 
 async function createAccountController(req, res) {
   const user = req.user;
@@ -43,9 +44,44 @@ async function getAccountBalanceController(req, res) {
     balance: balance,
   });
 }
+function maskName(name = "") {
+  return String(name)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      if (word.length <= 2) return word[0] + "*";
+      return word.slice(0, 2) + "*".repeat(Math.min(word.length - 2, 4));
+    })
+    .join(" ");
+}
+
+async function lookupAccountController(req, res) {
+  const { accountId } = req.params;
+
+  if (!mongoose.isValidObjectId(accountId)) {
+    return res.status(404).json({ message: "Account not found" });
+  }
+
+  const account = await accountModel
+    .findById(accountId)
+    .populate("user", "username");
+
+  if (!account || !account.user) {
+    return res.status(404).json({ message: "Account not found" });
+  }
+
+  return res.status(200).json({
+    accountId: account._id,
+    ownerName: maskName(account.user.username),
+    currency: account.currency,
+    status: account.status,
+  });
+}
 
 module.exports = {
   createAccountController,
   getUserAccountController,
   getAccountBalanceController,
+  lookupAccountController,
 };

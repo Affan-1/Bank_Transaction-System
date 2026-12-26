@@ -2,6 +2,7 @@ const express = require('express')
 const authMiddleware = require('../middlewares/auth.middleware') 
 const accountController = require('../controllers/account.controller')
 
+
 const router = express.Router()
 
 
@@ -26,5 +27,9 @@ router.get('/', authMiddleware.authMiddleware, accountController.getUserAccountC
  */
 
 router.get('/balance/:accountId',authMiddleware.authMiddleware, accountController.getAccountBalanceController)
+
+
+router.get('/lookup/:accountId', authMiddleware.authMiddleware, accountController.lookupAccountController)
+
 
 module.exports = router
