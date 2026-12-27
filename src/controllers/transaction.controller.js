@@ -257,6 +257,14 @@ async function createInitialFundsTransaction(req, res) {
     });
   }
 
+  const systemBalance = await fromUserAccount.getBalance();
+
+if (systemBalance < amount) {
+  return res.status(400).json({
+    message: "System account has insufficient funds",
+  });
+}
+
   const session = await mongoose.startSession();
 
   try {
