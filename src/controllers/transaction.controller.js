@@ -1,5 +1,6 @@
 const transactionModel = require("../models/transaction.model");
 const ledgerModel = require("../models/ledger.model");
+const userModel = require("../models/user.model");
 const accountModel = require("../models/account.model");
 const emailService = require("../services/email.service");
 const mongoose = require("mongoose");
@@ -259,11 +260,11 @@ async function createInitialFundsTransaction(req, res) {
 
   const systemBalance = await fromUserAccount.getBalance();
 
-if (systemBalance < amount) {
-  return res.status(400).json({
-    message: "System account has insufficient funds",
-  });
-}
+  if (systemBalance < amount) {
+    return res.status(400).json({
+      message: "System account has insufficient funds",
+    });
+  }
 
   const session = await mongoose.startSession();
 
@@ -311,6 +312,19 @@ if (systemBalance < amount) {
     await transaction.save({ session });
 
     await session.commitTransaction();
+
+    try {
+      const receiver = await userModel.findById(toUserAccount.user);
+      if (receiver) {
+        await emailService.sendFundsReceivedEmail(
+          receiver.email,
+          receiver.username,
+          amount,
+        );
+      }
+    } catch (err) {
+      console.log("Email error:", err.message);
+    }
 
     return res.status(201).json({
       message: "Initial Funds transaction completed successfuly",

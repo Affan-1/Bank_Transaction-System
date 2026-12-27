@@ -62,8 +62,17 @@ async function sendTransactionFailureEmail(userEmail, name, amount, toAccount) {
   await sendEmail(userEmail, subject, text, html);
 }
 
+async function sendFundsReceivedEmail(userEmail, name, amount) {
+  const subject = "Funds Received";
+  const text = `Hello ${name}, \n\nRs ${amount} has been credited to your account.\n\nBest Regards, \nThe Backend Transaction Team`;
+  const html = `<p>Hello ${name},</p><p>Rs ${amount} has been credited to your account.</p><p>Best regards,<br>The Backend Transaction Team</p>`;
+
+  await sendEmail(userEmail, subject, text, html);
+}
+
 module.exports = {
   sendRegistrationEmail,
   sendTransactionEmail,
   sendTransactionFailureEmail,
+  sendFundsReceivedEmail
 };
