@@ -1,0 +1,122 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 40% 98%;
+    --foreground: 220 68% 14%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 220 68% 14%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 68% 14%;
+
+    /* Deep Navy #0B1B3A */
+    --primary: 220 68% 14%;
+    --primary-foreground: 210 40% 98%;
+
+    --secondary: 214 32% 94%;
+    --secondary-foreground: 220 68% 14%;
+
+    --muted: 214 32% 95%;
+    --muted-foreground: 215 16% 42%;
+
+    /* Emerald #10B981 */
+    --accent: 160 84% 39%;
+    --accent-foreground: 0 0% 100%;
+
+    /* Rose #E11D48 */
+    --destructive: 347 77% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --warning: 38 92% 50%;
+    --warning-foreground: 220 68% 14%;
+
+    --border: 214 28% 89%;
+    --input: 214 28% 86%;
+    --ring: 160 84% 39%;
+
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 222 50% 7%;
+    --foreground: 210 40% 96%;
+
+    /* Deep Navy surface */
+    --card: 220 55% 11%;
+    --card-foreground: 210 40% 96%;
+
+    --popover: 220 55% 11%;
+    --popover-foreground: 210 40% 96%;
+
+    --primary: 160 84% 39%;
+    --primary-foreground: 222 50% 7%;
+
+    --secondary: 220 42% 17%;
+    --secondary-foreground: 210 40% 96%;
+
+    --muted: 220 42% 16%;
+    --muted-foreground: 215 20% 65%;
+
+    --accent: 160 84% 39%;
+    --accent-foreground: 222 50% 7%;
+
+    --destructive: 347 84% 58%;
+    --destructive-foreground: 0 0% 100%;
+
+    --warning: 38 92% 50%;
+    --warning-foreground: 220 68% 14%;
+
+    --border: 220 35% 20%;
+    --input: 220 35% 22%;
+    --ring: 160 84% 45%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    overflow-x: hidden;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0b1b3a !important;
+  }
+}
