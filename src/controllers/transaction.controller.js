@@ -207,7 +207,7 @@ async function createTransaction(req, res) {
 
   try {
     // Fix 4: the user field is "username", not "name"
-    await emailService.sendTransactionEmail(
+     emailService.sendTransactionEmail(
       req.user.email,
       req.user.username,
       numericAmount,

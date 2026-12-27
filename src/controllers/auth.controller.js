@@ -42,7 +42,9 @@ async function userRegisterController(req, res) {
     path: "/",
   });
 
-  await emailService.sendRegistrationEmail(user.email, user.username);
+ emailService
+  .sendRegistrationEmail(user.email, user.username)
+  .catch((err) => console.log("Email error:", err.message));
 
   return res.status(201).json({
     message: "User Register Successfully",
