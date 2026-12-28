@@ -1,12 +1,81 @@
 const accountModel = require("../models/account.model");
+const userModel = require("../models/user.model");
+const transactionModel = require("../models/transaction.model");
+const ledgerModel = require("../models/ledger.model");
 const mongoose = require("mongoose");
+
+async function giveWelcomeBonus(newAccount) {
+  const bonus = Number(process.env.WELCOME_BONUS || 10000);
+  const systemEmail = process.env.SYSTEM_USER_EMAIL;
+
+  if (!bonus || !systemEmail) return;
+
+  const systemUser = await userModel.findOne({ email: systemEmail });
+  if (!systemUser) return;
+
+  // The system user's own account does not get a bonus
+  if (newAccount.user.equals(systemUser._id)) return;
+
+  const systemAccount = await accountModel.findOne({ user: systemUser._id });
+  if (!systemAccount) return;
+
+  const systemBalance = await systemAccount.getBalance();
+  if (systemBalance < bonus) return;
+
+  const session = await mongoose.startSession();
+
+  try {
+    session.startTransaction();
+
+    const [tx] = await transactionModel.create(
+      [
+        {
+          fromAccount: systemAccount._id,
+          toAccount: newAccount._id,
+          amount: bonus,
+          idempotencyKey: `welcome-${newAccount._id}`,
+          status: "PENDING",
+        },
+      ],
+      { session },
+    );
+
+    await ledgerModel.create(
+      [{ account: systemAccount._id, amount: bonus, transaction: tx._id, type: "DEBIT" }],
+      { session },
+    );
+
+    await ledgerModel.create(
+      [{ account: newAccount._id, amount: bonus, transaction: tx._id, type: "CREDIT" }],
+      { session },
+    );
+
+    tx.status = "COMPLETED";
+    await tx.save({ session });
+
+    await session.commitTransaction();
+  } catch (err) {
+    await session.abortTransaction();
+    console.log("Welcome bonus error:", err.message);
+  } finally {
+    session.endSession();
+  }
+}
 
 async function createAccountController(req, res) {
   const user = req.user;
 
+  // Only the user's FIRST account gets the bonus (prevents farming by making many accounts)
+  const isFirstAccount =
+    (await accountModel.countDocuments({ user: user._id })) === 0;
+
   const account = await accountModel.create({
     user: user._id,
   });
+
+  if (isFirstAccount) {
+    await giveWelcomeBonus(account);
+  }
 
   res.status(201).json({
     account,
